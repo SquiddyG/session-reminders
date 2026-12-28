@@ -6,18 +6,21 @@ Remember something halfway through a trip? Leave yourself a message for when you
 
 ## Status
 
-Planning stage. The plugin has not been implemented or submitted to the RuneLite Plugin Hub.
+Version 0.1.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
 
-## Planned first version
+## How it works
 
-- Enter one custom reminder in a small sidebar panel.
-- Click **Remind me next bank** to queue it.
-- Show the reminder when you next open your bank after queuing it.
-- Keep the reminder visible until you click **Done**.
-- Preserve pending reminders through logout and client restarts, with reminders kept separate for each account.
-- Allow editing or cancelling a pending reminder.
+1. Open the envelope icon in the RuneLite sidebar while logged in.
+2. Enter a reminder (up to 240 characters).
+3. Click **Remind me next bank**.
+4. The next time you open your bank, your message appears in an on-screen overlay.
+5. Click **Done** in the sidebar to dismiss it.
 
-If a reminder is queued while the bank is already open, it should wait until the bank is closed and opened again.
+You can edit a queued reminder and click **Update for next bank**, or cancel it. Updating a reminder queues it again for a future bank opening.
+
+If you queue a reminder while the bank is already open, it waits until you close and reopen the bank. Reminders use the standard bank interface; deposit boxes and raid storage do not trigger them.
+
+Pending and displayed reminders survive logout and client restarts. Each RuneScape account has its own reminder, stored through RuneLite's account profile configuration. RuneLite may sync this configuration if you use its settings sync. The plugin makes no direct network requests.
 
 ## Examples
 
@@ -25,10 +28,34 @@ If a reminder is queued while the bank is already open, it should wait until the
 - Change spellbook before the next trip.
 - Restock potions before heading back.
 
-## Possible later addition
+## Build and run
 
-An optional delay, so a reminder only becomes eligible after a chosen amount of time and appears on the next bank opening after that.
+Requires JDK 11. The Gradle wrapper is included.
 
-## Development scope
+```sh
+./gradlew build
+./gradlew run
+```
 
-This repository is independent development work. Plugin Hub submission will be considered after implementation and manual testing.
+On Windows use `gradlew.bat build` and `gradlew.bat run`.
+
+The development launcher loads this plugin into a normal RuneLite development client. Login is manual and uses the regular game servers. The plugin only displays reminders; it does not interact with the game for you.
+
+## Testing
+
+Automated tests cover bank-opening transitions, editing, persistence, invalid messages, sidebar controls and overlay text wrapping.
+
+Before release, manually check:
+
+- Queue a message away from the bank, open the bank, and dismiss it using **Done**.
+- Queue at an open bank; verify it waits for a close and reopen.
+- Edit or cancel a queued reminder.
+- Log out and back in, then restart the client, checking pending and displayed reminders survive.
+- Switch accounts and verify reminders stay separate.
+- Confirm deposit boxes do not trigger reminders, and disabling the plugin removes its sidebar and overlay.
+
+Bank openings are checked once per game tick. On enabling the plugin or restoring an account while a bank is already open, a pending reminder waits for the next close and reopen.
+
+## Scope
+
+One reminder per account, with no extra settings. An optional delay may be considered later. Plugin Hub submission will wait until manual testing is complete and the repository owner requests it.
