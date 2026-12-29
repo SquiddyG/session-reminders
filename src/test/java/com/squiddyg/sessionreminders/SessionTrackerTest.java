@@ -10,6 +10,54 @@ import static org.junit.Assert.*;
 
 public class SessionTrackerTest
 {
+	@Test
+	public void completedQuestStepNamesSurviveRestartAndUndoRemovesThem()
+	{
+		Storage storage = new Storage();
+		SessionTracker tracker = new SessionTracker(storage);
+		tracker.sample("A", stats(0, 1), Set.of());
+		tracker.tickStep("A", "quest-1", "Complete Desert Treasure", true);
+		tracker.tickStep("A", "quest-2", "Complete Recipe for Disaster", true);
+		tracker.tickStep("A", "quest-2", "Complete Recipe for Disaster", false);
+		tracker.finish();
+		SessionTracker restarted = new SessionTracker(storage);
+		restarted.sample("A", stats(0, 1), Set.of("quest-1"));
+		String recap = restarted.previous("A", Integer.MAX_VALUE);
+		assertTrue(recap.contains("✓ Complete Desert Treasure"));
+		assertFalse(recap.contains("Recipe for Disaster"));
+		assertTrue(recap.contains("1 checklist step completed"));
+	}
+
+	@Test
+	public void oldRecapsRetainCountsWithoutGuessingMissingQuestNames()
+	{
+		Storage storage = new Storage();
+		storage.disk.put("A", "{\"previous\":{\"skills\":{},\"initiallyDone\":[],\"completed\":[\"old-id\"]}}");
+		SessionTracker tracker = new SessionTracker(storage);
+		tracker.sample("A", stats(0, 1), Set.of());
+		String recap = tracker.previous("A", 3);
+		assertTrue(recap.contains("1 checklist step completed"));
+		assertTrue(recap.contains("not recorded"));
+		assertFalse(recap.contains("old-id"));
+	}
+
+	@Test
+	public void overlayLimitsCompletedStepDetailsWhileTabKeepsFullNames()
+	{
+		SessionTracker tracker = new SessionTracker(new Storage());
+		tracker.sample("A", stats(0, 1), Set.of());
+		for (int i = 0; i < 4; i++)
+		{
+			tracker.tickStep("A", "id-" + i, "Complete quest " + i + "x".repeat(100), true);
+		}
+		tracker.finish();
+		String overlay = tracker.previous("A", 3);
+		assertTrue(overlay.contains("More completed steps in the Recap tab."));
+		assertFalse(overlay.contains("Complete quest 3"));
+		assertFalse(overlay.contains("x".repeat(100)));
+		assertTrue(tracker.previous("A", Integer.MAX_VALUE).contains("Complete quest 3" + "x".repeat(100)));
+	}
+
 	private static final class Storage implements SessionTracker.Storage
 	{
 		final Map<String, String> disk = new HashMap<>();
@@ -38,7 +86,7 @@ public class SessionTrackerTest
 		assertTrue(tracker.sample("A", stats(1000, 10), Set.of()));
 		assertNull(tracker.previous("A", 3));
 		tracker.sample("A", stats(5200, 12), Set.of());
-		tracker.tickStep("A", "step-one", true);
+		tracker.tickStep("A", "step-one", "step-one", true);
 		tracker.finish();
 		assertTrue(tracker.sample("A", stats(5200, 12), Set.of("step-one")));
 		String recap = tracker.previous("A", 3);
@@ -53,13 +101,13 @@ public class SessionTrackerTest
 	{
 		SessionTracker tracker = new SessionTracker(new Storage());
 		tracker.sample("A", stats(0, 1), Set.of("already-done"));
-		tracker.tickStep("A", "already-done", false);
-		tracker.tickStep("A", "already-done", true);
-		tracker.tickStep("A", "new-step", true);
-		tracker.tickStep("A", "new-step", true);
-		tracker.tickStep("A", "undone-step", true);
-		tracker.tickStep("A", "undone-step", false);
-		tracker.tickStep("B", "wrong-account", true);
+		tracker.tickStep("A", "already-done", "already-done", false);
+		tracker.tickStep("A", "already-done", "already-done", true);
+		tracker.tickStep("A", "new-step", "new-step", true);
+		tracker.tickStep("A", "new-step", "new-step", true);
+		tracker.tickStep("A", "undone-step", "undone-step", true);
+		tracker.tickStep("A", "undone-step", "undone-step", false);
+		tracker.tickStep("B", "wrong-account", "wrong-account", true);
 		tracker.finish();
 		assertTrue(tracker.previous("A", 3).contains("1 checklist step completed"));
 	}
@@ -88,7 +136,7 @@ public class SessionTrackerTest
 		SessionTracker first = new SessionTracker(storage);
 		first.sample("A", stats(100, 1), Set.of());
 		first.sample("A", stats(200, 2), Set.of());
-		first.tickStep("A", "step", true);
+		first.tickStep("A", "step", "step", true);
 		// No finish: simulate the process disappearing.
 		SessionTracker restarted = new SessionTracker(storage);
 		restarted.sample("A", stats(900, 5), Set.of("step"));
@@ -134,7 +182,7 @@ public class SessionTrackerTest
 		tracker.sample("A", stats(150, 1), Set.of());
 		tracker.close();
 		assertFalse(tracker.sample("A", stats(200, 2), Set.of()));
-		tracker.tickStep("A", "late-event", true);
+		tracker.tickStep("A", "late-event", "late-event", true);
 		assertTrue(tracker.previous("A", 3).contains("50 XP gained"));
 		assertTrue(tracker.previous("A", 3).contains("0 checklist steps completed"));
 	}

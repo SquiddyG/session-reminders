@@ -47,6 +47,7 @@ final class SessionTracker
 		private Map<String, Progress> skills = new LinkedHashMap<>();
 		private Set<String> initiallyDone = new HashSet<>();
 		private Set<String> completed = new HashSet<>();
+		private Map<String, String> completedNames = new LinkedHashMap<>();
 
 		boolean valid()
 		{
@@ -63,6 +64,10 @@ final class SessionTracker
 					return false;
 				}
 			}
+			// v0.3.0 saved counts/IDs only; keep those totals without inventing names.
+			if (completedNames == null) { completedNames = new LinkedHashMap<>(); }
+			completedNames.entrySet().removeIf(entry -> entry.getKey() == null || !completed.contains(entry.getKey())
+				|| entry.getValue() == null || entry.getValue().trim().isEmpty() || entry.getValue().length() > ReminderState.MAX_LENGTH);
 			return true;
 		}
 
@@ -80,6 +85,22 @@ final class SessionTracker
 				.append(numbers.format(xp)).append(" XP gained\n")
 				.append(levels).append(levels == 1 ? " level gained\n" : " levels gained\n")
 				.append(completed.size()).append(completed.size() == 1 ? " checklist step completed" : " checklist steps completed");
+			int namedSteps = 0;
+			for (String name : completedNames.values())
+			{
+				if (namedSteps++ == skillLimit)
+				{
+					text.append("\nMore completed steps in the Recap tab.");
+					break;
+				}
+				String display = skillLimit == Integer.MAX_VALUE || name.length() <= 80 ? name : name.substring(0, 77) + "...";
+				text.append("\n✓ ").append(display.replaceAll("\\R", " "));
+			}
+			int unnamed = completed.size() - completedNames.size();
+			if (unnamed > 0)
+			{
+				text.append('\n').append(unnamed).append(" earlier step name(s) were not recorded.");
+			}
 			int shown = 0;
 			for (Map.Entry<String, Progress> entry : skills.entrySet())
 			{
@@ -172,17 +193,23 @@ final class SessionTracker
 		return starting;
 	}
 
-	synchronized void tickStep(String account, String stepId, boolean done)
+	synchronized void tickStep(String account, String stepId, String stepName, boolean done)
 	{
 		if (stopped || !java.util.Objects.equals(account, profile) || history.current == null || stepId == null) { return; }
 		boolean changed;
 		if (done && !history.current.initiallyDone.contains(stepId))
 		{
 			changed = history.current.completed.add(stepId);
+			if (stepName != null && !stepName.trim().isEmpty() && stepName.length() <= ReminderState.MAX_LENGTH)
+			{
+				String old = history.current.completedNames.put(stepId, stepName);
+				changed |= !java.util.Objects.equals(old, stepName);
+			}
 		}
 		else
 		{
 			changed = history.current.completed.remove(stepId);
+			changed |= history.current.completedNames.remove(stepId) != null;
 		}
 		if (changed) { storage.save(profile, history); }
 	}

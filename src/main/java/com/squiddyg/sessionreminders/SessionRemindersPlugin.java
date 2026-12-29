@@ -402,8 +402,9 @@ public class SessionRemindersPlugin extends Plugin
 	{
 		if (canEdit(currentSession, profile) && revision == goalRevision)
 		{
+			if (index < 0 || index >= goal.getSteps().size()) { return; }
 			sampleRecap();
-			tracker.tickStep(profile, goal.stepId(index), done);
+			tracker.tickStep(profile, goal.stepId(index), goal.getSteps().get(index).getText(), done);
 			goal.setDone(index, done);
 			if (goal.currentIndex() < 0)
 			{

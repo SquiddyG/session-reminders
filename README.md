@@ -6,7 +6,7 @@ Pick up where you left off with a saved goal checklist, a reminder on login, or 
 
 ## Status
 
-Version 0.3.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
+Version 0.3.1 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
 
 Renamed from Next Bank Reminder. Saved goals, ticks and bank reminders use the same account storage, so existing progress is preserved. Enable **Session Reminders** in the development client's plugin list after updating if needed.
 
@@ -16,9 +16,9 @@ On your next login, a short recap shows your previous recorded session's:
 
 - Total XP gained, with a breakdown by skill.
 - Real skill levels gained, with starting and ending levels. Temporary boosts and virtual levels are excluded.
-- Number of checklist steps you completed during that session and left ticked.
+- Number and names of checklist steps you completed during that session and left ticked. For example, ticking **Complete Desert Treasure** lists that step by name. Quest completion is still recorded manually through your checklist, not detected from the game's quest log.
 
-Open **Recap** in the envelope sidebar for the full breakdown. **Dismiss recap** hides the overlay for the current session; **Show recap** brings it back. The overlay shows details for up to three skills; the tab shows all changed skills. The first recorded session has no earlier recap to display.
+Open **Recap** in the envelope sidebar for the full breakdown. **Dismiss recap** hides the overlay for the current session; **Show recap** brings it back. The overlay shows details for up to three skills and three completed steps, shortening long step names; the tab shows the full list. The first recorded session has no earlier recap to display. Recaps recorded before v0.3.1 retain their totals, but step names that were never recorded cannot be recovered.
 
 A full logout, client close or plugin disable ends the recorded session. World hops and reconnects that do not return to the login screen continue the same session. If you enable the plugin midway through a session, tracking starts at that point.
 
