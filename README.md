@@ -1,14 +1,32 @@
 # Session Reminders
 
-A simple RuneLite reminder plugin with a saved goal checklist, login reminders and next-bank messages.
+A simple RuneLite reminder plugin with a saved goal checklist, login reminders, last-session recaps and next-bank messages.
 
 Pick up where you left off with a saved goal checklist, a reminder on login, or a message for your next bank visit.
 
 ## Status
 
-Version 0.2.1 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
+Version 0.3.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
 
 Renamed from Next Bank Reminder. Saved goals, ticks and bank reminders use the same account storage, so existing progress is preserved. Enable **Session Reminders** in the development client's plugin list after updating if needed.
+
+## Last-session recap
+
+On your next login, a short recap shows your previous recorded session's:
+
+- Total XP gained, with a breakdown by skill.
+- Real skill levels gained, with starting and ending levels. Temporary boosts and virtual levels are excluded.
+- Number of checklist steps you completed during that session and left ticked.
+
+Open **Recap** in the envelope sidebar for the full breakdown. **Dismiss recap** hides the overlay for the current session; **Show recap** brings it back. The overlay shows details for up to three skills; the tab shows all changed skills. The first recorded session has no earlier recap to display.
+
+A full logout, client close or plugin disable ends the recorded session. World hops and reconnects that do not return to the login screen continue the same session. If you enable the plugin midway through a session, tracking starts at that point.
+
+Only progress observed while this plugin is running is counted. XP earned on mobile, another client or while the plugin is disabled is excluded. Each account retains one previous recap and a checkpoint of its current session. If the client exits unexpectedly, the next run recovers the last saved checkpoint; progress after that checkpoint may be missing. Recaps use the same RuneLite profile configuration and sync behaviour as goals and reminders.
+
+Unticking a step removes it from that session's completed count, and re-ticking it counts only once. Steps already complete at the start of a session are not counted again. Editing or deleting a completed step does not erase the completion already recorded for the session.
+
+The recap appears on login independently of the goal's **Remind me on login** checkbox. If several overlays are pending, bank messages appear first, then the recap, then the current goal step. Dismiss each in its corresponding tab to reveal the next.
 
 ## Goals and login reminders
 
@@ -65,10 +83,14 @@ The development launcher loads this plugin into a normal RuneLite development cl
 
 ## Testing
 
-Automated tests cover bank-opening transitions, checklist progress and editing, saved state, invalid data, login reminder gating, sidebar controls and overlay text wrapping.
+Automated tests cover bank-opening transitions, checklist progress and editing, saved state and migration, invalid data, login reminder gating, sidebar controls, overlay text wrapping and recap totals/session boundaries.
 
 Before release, manually check:
 
+- Earn a known amount of XP, gain a level if practical, and tick a checklist step. Log out fully and back in; verify the recap totals and skill breakdown.
+- Dismiss the recap, world-hop and verify it stays dismissed; reopen it with **Show recap**.
+- Untick and re-tick a new step, then relog; verify it counts once. A step already completed before the session should not count again.
+- Restart the development client and switch accounts, checking recap totals remain separate and no offline XP is included.
 - Save a goal, tick steps and verify the overlay advances to the first unfinished step.
 - Log out and back in; verify the current goal step is shown once for that login.
 - Dismiss the goal reminder, world-hop and verify it stays dismissed; log out fully and back in to show it again.
@@ -87,4 +109,4 @@ Bank openings are checked once per game tick. On enabling the plugin or restorin
 
 ## Scope
 
-One goal checklist and one bank reminder per account. Plugin Hub submission will wait until manual testing is complete and the repository owner requests it.
+One goal checklist, one bank reminder and one previous-session recap per account. Plugin Hub submission will wait until manual testing is complete and the repository owner requests it.

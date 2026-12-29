@@ -6,12 +6,15 @@ import java.awt.BasicStroke;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.Objects;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import javax.swing.JTabbedPane;
 import java.awt.BorderLayout;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.gameval.InterfaceID;
@@ -31,8 +34,8 @@ import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
 	name = "Session Reminders",
-	description = "Saved goals with manual checklists, login reminders and next-bank messages",
-	tags = {"bank", "reminder", "message", "note", "goal", "login", "checklist"}
+	description = "Saved goal checklists, login reminders, last-session recaps and next-bank messages",
+	tags = {"bank", "reminder", "message", "note", "goal", "login", "checklist", "recap", "xp"}
 )
 public class SessionRemindersPlugin extends Plugin
 {
@@ -40,6 +43,7 @@ public class SessionRemindersPlugin extends Plugin
 	private static final String GROUP = "nextbankreminder";
 	private static final String KEY = "reminder";
 	private static final String GOAL_KEY = "goal";
+	private static final String RECAP_KEY = "sessionRecap";
 	@Inject private Client client;
 	@Inject private ClientThread clientThread;
 	@Inject private ConfigManager configManager;
@@ -62,11 +66,34 @@ public class SessionRemindersPlugin extends Plugin
 	private volatile String goalMessage;
 	private volatile boolean running;
 	private Object session;
+	private SessionTracker tracker;
+	private RecapPanel recapPanel;
+	private boolean recapVisible;
+	private volatile String recapMessage;
 
 	@Override
 	protected void startUp() throws Exception
 	{
 		running = true;
+		tracker = new SessionTracker(new SessionTracker.Storage()
+		{
+			public SessionTracker.History load(String profile)
+			{
+				String saved = configManager.getConfiguration(GROUP, profile, RECAP_KEY);
+				try
+				{
+					return saved == null ? null : gson.fromJson(saved, SessionTracker.History.class);
+				}
+				catch (JsonParseException | IllegalStateException ignored)
+				{
+					return null;
+				}
+			}
+			public void save(String profile, SessionTracker.History history)
+			{
+				configManager.setConfiguration(GROUP, profile, RECAP_KEY, gson.toJson(history));
+			}
+		});
 		loginGate = new LoginReminderGate(client.getGameState() == GameState.LOGIN_SCREEN
 			|| client.getGameState() == GameState.LOGGING_IN);
 		session = new Object();
@@ -113,9 +140,18 @@ public class SessionRemindersPlugin extends Plugin
 				}
 			};
 			goalPanel = new GoalPanel(goalActions);
+			recapPanel = new RecapPanel(profile -> clientThread.invokeLater(() ->
+			{
+				if (canEdit(currentSession, profile))
+				{
+					recapVisible = !recapVisible && tracker.previous(profile, 3) != null;
+					publish();
+				}
+			}));
 			JTabbedPane tabs = new JTabbedPane();
 			tabs.addTab("Goals", goalPanel);
 			tabs.addTab("Bank", panel);
+			tabs.addTab("Recap", recapPanel);
 			PluginPanel root = new PluginPanel() {};
 			root.setLayout(new BorderLayout());
 			root.add(tabs, BorderLayout.NORTH);
@@ -146,6 +182,9 @@ public class SessionRemindersPlugin extends Plugin
 	protected void shutDown()
 	{
 		running = false;
+		tracker.close();
+		recapMessage = null;
+		recapVisible = false;
 		dueMessage = null;
 		goalMessage = null;
 		activeProfile = null;
@@ -171,9 +210,15 @@ public class SessionRemindersPlugin extends Plugin
 			return;
 		}
 		syncProfile(false);
-		if (loginGate.consume(true, activeProfile != null))
+		boolean recapStarted = sampleRecap();
+		if (loginGate.consume(true, activeProfile != null && tracker.isTracking(activeProfile)))
 		{
 			goalVisible = goal.isRemindOnLogin() && goal.currentIndex() >= 0;
+			recapVisible = tracker.previous(activeProfile, 3) != null;
+			publish();
+		}
+		else if (recapStarted)
+		{
 			publish();
 		}
 		if (activeProfile != null && state.observeBank(isBankOpen()))
@@ -188,6 +233,7 @@ public class SessionRemindersPlugin extends Plugin
 	{
 		if (running && event.getGameState() == GameState.LOGIN_SCREEN)
 		{
+			tracker.finish();
 			loginGate.onLoginScreen();
 		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.LOGGING_IN)
@@ -227,6 +273,7 @@ public class SessionRemindersPlugin extends Plugin
 		if (accountChanged)
 		{
 			goalVisible = false;
+			recapVisible = false;
 		}
 		if (profile != null)
 		{
@@ -264,6 +311,8 @@ public class SessionRemindersPlugin extends Plugin
 				}
 			}
 			goal.restore();
+			// Persist IDs assigned to pre-recap checklist steps during migration.
+			if (goal.hasGoal()) { persistGoal(); }
 		}
 		publish();
 	}
@@ -324,6 +373,7 @@ public class SessionRemindersPlugin extends Plugin
 		state = new ReminderState();
 		goal = new GoalState();
 		goalVisible = false;
+		recapVisible = false;
 		goalRevision++;
 		publish();
 	}
@@ -352,6 +402,8 @@ public class SessionRemindersPlugin extends Plugin
 	{
 		if (canEdit(currentSession, profile) && revision == goalRevision)
 		{
+			sampleRecap();
+			tracker.tickStep(profile, goal.stepId(index), done);
 			goal.setDone(index, done);
 			if (goal.currentIndex() < 0)
 			{
@@ -381,6 +433,10 @@ public class SessionRemindersPlugin extends Plugin
 		boolean due = state.isDue();
 		dueMessage = profile != null && due ? message : null;
 		goalMessage = profile != null && goalVisible ? goal.reminder() : null;
+		recapMessage = profile != null && recapVisible ? tracker.previous(profile, 3) : null;
+		String recapText = tracker.previous(profile, Integer.MAX_VALUE);
+		RecapPanel recapTarget = recapPanel;
+		boolean recapShown = recapVisible;
 		GoalState snapshot = goal.copy();
 		GoalPanel goalTarget = goalPanel;
 		GoalPanel.Actions actions = goalActions;
@@ -397,6 +453,7 @@ public class SessionRemindersPlugin extends Plugin
 				{
 					goalTarget.showState(profile, snapshot, visible, revision, actions);
 				}
+				if (recapTarget != null) { recapTarget.showState(profile, recapText, recapShown); }
 			}
 		});
 	}
@@ -407,10 +464,26 @@ public class SessionRemindersPlugin extends Plugin
 		return bank != null && !bank.isHidden();
 	}
 
+	private boolean sampleRecap()
+	{
+		if (!running || activeProfile == null || client.getGameState() != GameState.LOGGED_IN) { return false; }
+		Map<String, SessionTracker.SkillSnapshot> stats = new LinkedHashMap<>();
+		for (Skill skill : Skill.values())
+		{
+			if (skill == Skill.OVERALL) { continue; }
+			int xp = client.getSkillExperience(skill);
+			int level = client.getRealSkillLevel(skill);
+			// Wait for loaded skill data; never use a zeroed login snapshot as a baseline.
+			if (xp < 0 || level < 1) { return false; }
+			stats.put(skill.getName(), new SessionTracker.SkillSnapshot(xp, level));
+		}
+		return tracker.sample(activeProfile, stats, goal.completedIds());
+	}
+
 	String getDueMessage()
 	{
 		return running && client.getGameState() == GameState.LOGGED_IN
-			? dueMessage != null ? dueMessage : goalMessage : null;
+			? dueMessage != null ? dueMessage : recapMessage != null ? recapMessage : goalMessage : null;
 	}
 
 	private static BufferedImage createIcon()

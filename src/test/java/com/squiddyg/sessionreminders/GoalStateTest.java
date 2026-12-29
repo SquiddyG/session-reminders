@@ -7,6 +7,23 @@ import static org.junit.Assert.*;
 public class GoalStateTest
 {
 	@Test
+	public void oldChecklistsGainStableIdsWithoutLosingTicks()
+	{
+		Gson gson = new Gson();
+		GoalState goal = gson.fromJson("{\"title\":\"Goal\",\"steps\":[{\"text\":\"First\",\"done\":true},{\"text\":\"Second\",\"done\":false}]}", GoalState.class);
+		goal.restore();
+		String id = goal.stepId(0);
+		assertNotNull(id);
+		assertTrue(goal.completedIds().contains(id));
+		goal.update("Renamed", "Second\nFirst", true);
+		assertEquals(id, goal.stepId(1));
+		GoalState restored = gson.fromJson(gson.toJson(goal), GoalState.class);
+		restored.restore();
+		assertEquals(id, restored.stepId(1));
+		assertEquals(id, restored.copy().stepId(1));
+	}
+
+	@Test
 	public void manualTicksAdvanceToFirstUnfinishedStepAndCanBeUndone()
 	{
 		GoalState goal = new GoalState();

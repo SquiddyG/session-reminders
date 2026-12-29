@@ -14,6 +14,7 @@ final class GoalState
 
 	static final class Step
 	{
+		private String id = java.util.UUID.randomUUID().toString();
 		private String text;
 		private boolean done;
 
@@ -39,9 +40,26 @@ final class GoalState
 		copy.remindOnLogin = remindOnLogin;
 		for (Step step : steps)
 		{
-			copy.steps.add(new Step(step.text, step.done));
+			Step item = new Step(step.text, step.done);
+			item.id = step.id;
+			copy.steps.add(item);
 		}
 		return copy;
+	}
+
+	String stepId(int index)
+	{
+		return index >= 0 && index < steps.size() ? steps.get(index).id : null;
+	}
+
+	java.util.Set<String> completedIds()
+	{
+		java.util.Set<String> ids = new java.util.HashSet<>();
+		for (Step step : steps)
+		{
+			if (step.done) { ids.add(step.id); }
+		}
+		return ids;
 	}
 
 	int currentIndex()
@@ -83,16 +101,20 @@ final class GoalState
 				throw new IllegalArgumentException("Use up to 20 steps, each up to 240 characters.");
 			}
 			boolean done = false;
+			String id = null;
 			for (int i = 0; i < steps.size(); i++)
 			{
 				if (!used[i] && steps.get(i).text.equals(text))
 				{
 					done = steps.get(i).done;
+					id = steps.get(i).id;
 					used[i] = true;
 					break;
 				}
 			}
-			updated.add(new Step(text, done));
+			Step item = new Step(text, done);
+			if (id != null) { item.id = id; }
+			updated.add(item);
 		}
 		if (updated.isEmpty())
 		{
@@ -119,12 +141,18 @@ final class GoalState
 			clear();
 			return;
 		}
+		java.util.Set<String> ids = new java.util.HashSet<>();
 		for (Step step : steps)
 		{
 			if (step == null || step.text == null || step.text.trim().isEmpty() || step.text.length() > ReminderState.MAX_LENGTH)
 			{
 				clear();
 				return;
+			}
+			if (step.id == null || step.id.isEmpty() || !ids.add(step.id))
+			{
+				step.id = java.util.UUID.randomUUID().toString();
+				ids.add(step.id);
 			}
 		}
 	}
