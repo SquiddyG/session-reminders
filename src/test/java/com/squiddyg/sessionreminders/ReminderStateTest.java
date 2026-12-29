@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import com.google.gson.Gson;
 import org.junit.Test;

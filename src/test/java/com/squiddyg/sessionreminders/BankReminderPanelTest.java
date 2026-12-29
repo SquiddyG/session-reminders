@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import java.awt.Component;
 import java.awt.Container;
@@ -11,7 +11,7 @@ import javax.swing.SwingUtilities;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-public class NextBankReminderPanelTest
+public class BankReminderPanelTest
 {
 	@Test
 	public void controlsValidateTextAndSendTheDisplayedAccount() throws Exception
@@ -20,7 +20,7 @@ public class NextBankReminderPanelTest
 		{
 			AtomicReference<String> queued = new AtomicReference<>();
 			AtomicReference<String> cleared = new AtomicReference<>();
-			NextBankReminderPanel panel = new NextBankReminderPanel(
+			BankReminderPanel panel = new BankReminderPanel(
 				(profile, message) -> queued.set(profile + ":" + message), cleared::set);
 			JTextArea editor = find(panel, JTextArea.class).get(0);
 			List<JButton> buttons = find(panel, JButton.class);
@@ -50,7 +50,7 @@ public class NextBankReminderPanelTest
 	{
 		SwingUtilities.invokeAndWait(() ->
 		{
-			NextBankReminderPanel panel = new NextBankReminderPanel((p, m) -> {}, p -> {});
+			BankReminderPanel panel = new BankReminderPanel((p, m) -> {}, p -> {});
 			panel.showState("account-A", "Original", false);
 			JTextArea editor = find(panel, JTextArea.class).get(0);
 			editor.setText("Edited draft");

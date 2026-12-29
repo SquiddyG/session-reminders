@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import java.awt.Component;
 import java.awt.Container;

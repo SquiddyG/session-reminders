@@ -1,12 +1,14 @@
-# Next Bank Reminder
+# Session Reminders
 
 A simple RuneLite reminder plugin with a saved goal checklist, login reminders and next-bank messages.
 
-Remember something halfway through a trip? Leave yourself a message for when you get back.
+Pick up where you left off with a saved goal checklist, a reminder on login, or a message for your next bank visit.
 
 ## Status
 
-Version 0.2.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**. The repository and plugin retain the original Next Bank Reminder name during development.
+Version 0.2.1 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
+
+Renamed from Next Bank Reminder. Saved goals, ticks and bank reminders use the same account storage, so existing progress is preserved. Enable **Session Reminders** in the development client's plugin list after updating if needed.
 
 ## Goals and login reminders
 

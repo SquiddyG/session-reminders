@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -18,7 +18,7 @@ import javax.swing.event.DocumentListener;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 
-final class NextBankReminderPanel extends PluginPanel
+final class BankReminderPanel extends PluginPanel
 {
 	private final JTextArea editor = new JTextArea(5, 16);
 	private final JLabel status = new JLabel("Log in to set a reminder.");
@@ -29,14 +29,14 @@ final class NextBankReminderPanel extends PluginPanel
 	private String savedMessage = "";
 	private boolean pending;
 
-	NextBankReminderPanel(BiConsumer<String, String> onQueue, Consumer<String> onClear)
+	BankReminderPanel(BiConsumer<String, String> onQueue, Consumer<String> onClear)
 	{
 		setLayout(new BorderLayout());
 		setBorder(BorderFactory.createEmptyBorder(12, 8, 12, 8));
 		JPanel body = new JPanel();
 		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		body.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		JLabel title = new JLabel("Next Bank Reminder");
+		JLabel title = new JLabel("Session Reminders");
 		title.setForeground(ColorScheme.BRAND_ORANGE);
 		body.add(title);
 		body.add(Box.createVerticalStrut(12));

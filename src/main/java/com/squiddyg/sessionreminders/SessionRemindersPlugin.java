@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
@@ -30,12 +30,13 @@ import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
-	name = "Next Bank Reminder",
+	name = "Session Reminders",
 	description = "Saved goals with manual checklists, login reminders and next-bank messages",
 	tags = {"bank", "reminder", "message", "note", "goal", "login", "checklist"}
 )
-public class NextBankReminderPlugin extends Plugin
+public class SessionRemindersPlugin extends Plugin
 {
+	// Keep the original storage namespace so the rename preserves saved account data.
 	private static final String GROUP = "nextbankreminder";
 	private static final String KEY = "reminder";
 	private static final String GOAL_KEY = "goal";
@@ -46,9 +47,9 @@ public class NextBankReminderPlugin extends Plugin
 	@Inject private OverlayManager overlayManager;
 	@Inject private Gson gson;
 
-	private NextBankReminderPanel panel;
+	private BankReminderPanel panel;
 	private NavigationButton navigation;
-	private NextBankReminderOverlay overlay;
+	private SessionRemindersOverlay overlay;
 	private ReminderState state = new ReminderState();
 	private GoalState goal = new GoalState();
 	private GoalPanel goalPanel;
@@ -72,7 +73,7 @@ public class NextBankReminderPlugin extends Plugin
 		Object currentSession = session;
 		Runnable init = () ->
 		{
-			panel = new NextBankReminderPanel(
+			panel = new BankReminderPanel(
 				(profile, message) -> clientThread.invokeLater(() -> queue(currentSession, profile, message)),
 				profile -> clientThread.invokeLater(() -> clear(currentSession, profile)));
 			goalActions = new GoalPanel.Actions()
@@ -118,7 +119,7 @@ public class NextBankReminderPlugin extends Plugin
 			PluginPanel root = new PluginPanel() {};
 			root.setLayout(new BorderLayout());
 			root.add(tabs, BorderLayout.NORTH);
-			navigation = NavigationButton.builder().tooltip("Next Bank Reminder")
+			navigation = NavigationButton.builder().tooltip("Session Reminders")
 				.icon(createIcon()).priority(8).panel(root).build();
 			toolbar.addNavigation(navigation);
 		};
@@ -130,7 +131,7 @@ public class NextBankReminderPlugin extends Plugin
 		{
 			SwingUtilities.invokeAndWait(init);
 		}
-		overlay = new NextBankReminderOverlay(this);
+		overlay = new SessionRemindersOverlay(this);
 		overlayManager.add(overlay);
 		clientThread.invokeLater(() ->
 		{
@@ -385,7 +386,7 @@ public class NextBankReminderPlugin extends Plugin
 		GoalPanel.Actions actions = goalActions;
 		long revision = goalRevision;
 		boolean visible = goalVisible;
-		NextBankReminderPanel target = panel;
+		BankReminderPanel target = panel;
 		Object currentSession = session;
 		SwingUtilities.invokeLater(() ->
 		{

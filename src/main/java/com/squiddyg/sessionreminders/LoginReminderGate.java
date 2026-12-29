@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 /** Wait for a login-screen visit, then one logged-in tick with an account profile. */
 final class LoginReminderGate

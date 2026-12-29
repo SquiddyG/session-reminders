@@ -1,13 +1,13 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import net.runelite.client.RuneLite;
 import net.runelite.client.externalplugins.ExternalPluginManager;
 
-public class NextBankReminderLauncher
+public class SessionRemindersLauncher
 {
 	public static void main(String[] args) throws Exception
 	{
-		ExternalPluginManager.loadBuiltin(NextBankReminderPlugin.class);
+		ExternalPluginManager.loadBuiltin(SessionRemindersPlugin.class);
 		RuneLite.main(args);
 	}
 }

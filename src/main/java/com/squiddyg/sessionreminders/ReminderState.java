@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 /** Reminder data is persisted; bank visibility is only a session observation. */
 final class ReminderState

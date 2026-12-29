@@ -1,4 +1,4 @@
-package com.squiddyg.nextbank;
+package com.squiddyg.sessionreminders;
 
 import java.awt.Color;
 import java.awt.Dimension;
@@ -10,11 +10,11 @@ import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
-final class NextBankReminderOverlay extends Overlay
+final class SessionRemindersOverlay extends Overlay
 {
-	private final NextBankReminderPlugin plugin;
+	private final SessionRemindersPlugin plugin;
 
-	NextBankReminderOverlay(NextBankReminderPlugin plugin)
+	SessionRemindersOverlay(SessionRemindersPlugin plugin)
 	{
 		this.plugin = plugin;
 		setPosition(OverlayPosition.TOP_LEFT);
@@ -36,7 +36,7 @@ final class NextBankReminderOverlay extends Overlay
 		graphics.fillRoundRect(0, 0, 240, height, 8, 8);
 		graphics.setColor(ColorScheme.BRAND_ORANGE);
 		int y = 10 + metrics.getAscent();
-		graphics.drawString("Next Bank Reminder", 10, y);
+		graphics.drawString("Session Reminders", 10, y);
 		graphics.setColor(Color.WHITE);
 		for (String line : lines)
 		{
