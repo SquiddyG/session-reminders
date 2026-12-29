@@ -44,7 +44,7 @@ final class NextBankReminderOverlay extends Overlay
 			graphics.drawString(line, 10, y);
 		}
 		graphics.setColor(Color.LIGHT_GRAY);
-		graphics.drawString("Click Done in the reminder sidebar.", 10, y + lineHeight + 6);
+		graphics.drawString("Manage reminders in the sidebar.", 10, y + lineHeight + 6);
 		return new Dimension(240, height);
 	}
 

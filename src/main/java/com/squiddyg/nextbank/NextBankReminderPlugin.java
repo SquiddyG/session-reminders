@@ -8,6 +8,8 @@ import java.awt.image.BufferedImage;
 import java.util.Objects;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
+import javax.swing.JTabbedPane;
+import java.awt.BorderLayout;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.GameStateChanged;
@@ -24,17 +26,19 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.overlay.OverlayManager;
 
 @PluginDescriptor(
 	name = "Next Bank Reminder",
-	description = "Shows your custom reminder the next time you open your bank",
-	tags = {"bank", "reminder", "message", "note"}
+	description = "Saved goals with manual checklists, login reminders and next-bank messages",
+	tags = {"bank", "reminder", "message", "note", "goal", "login", "checklist"}
 )
 public class NextBankReminderPlugin extends Plugin
 {
 	private static final String GROUP = "nextbankreminder";
 	private static final String KEY = "reminder";
+	private static final String GOAL_KEY = "goal";
 	@Inject private Client client;
 	@Inject private ClientThread clientThread;
 	@Inject private ConfigManager configManager;
@@ -46,8 +50,15 @@ public class NextBankReminderPlugin extends Plugin
 	private NavigationButton navigation;
 	private NextBankReminderOverlay overlay;
 	private ReminderState state = new ReminderState();
+	private GoalState goal = new GoalState();
+	private GoalPanel goalPanel;
+	private GoalPanel.Actions goalActions;
+	private long goalRevision;
+	private boolean goalVisible;
+	private LoginReminderGate loginGate;
 	private String activeProfile;
 	private volatile String dueMessage;
+	private volatile String goalMessage;
 	private volatile boolean running;
 	private Object session;
 
@@ -55,6 +66,8 @@ public class NextBankReminderPlugin extends Plugin
 	protected void startUp() throws Exception
 	{
 		running = true;
+		loginGate = new LoginReminderGate(client.getGameState() == GameState.LOGIN_SCREEN
+			|| client.getGameState() == GameState.LOGGING_IN);
 		session = new Object();
 		Object currentSession = session;
 		Runnable init = () ->
@@ -62,8 +75,51 @@ public class NextBankReminderPlugin extends Plugin
 			panel = new NextBankReminderPanel(
 				(profile, message) -> clientThread.invokeLater(() -> queue(currentSession, profile, message)),
 				profile -> clientThread.invokeLater(() -> clear(currentSession, profile)));
+			goalActions = new GoalPanel.Actions()
+			{
+				public void save(String profile, String title, String steps, boolean remind)
+				{
+					clientThread.invokeLater(() -> saveGoal(currentSession, profile, title, steps, remind));
+				}
+				public void tick(String profile, long revision, int index, boolean done)
+				{
+					clientThread.invokeLater(() -> tickGoal(currentSession, profile, revision, index, done));
+				}
+				public void clear(String profile)
+				{
+					clientThread.invokeLater(() ->
+					{
+						if (canEdit(currentSession, profile))
+						{
+							goal.clear();
+							goalRevision++;
+							goalVisible = false;
+							persistGoal();
+							publish();
+						}
+					});
+				}
+				public void toggleReminder(String profile)
+				{
+					clientThread.invokeLater(() ->
+					{
+						if (canEdit(currentSession, profile))
+						{
+							goalVisible = !goalVisible && goal.currentIndex() >= 0;
+							publish();
+						}
+					});
+				}
+			};
+			goalPanel = new GoalPanel(goalActions);
+			JTabbedPane tabs = new JTabbedPane();
+			tabs.addTab("Goals", goalPanel);
+			tabs.addTab("Bank", panel);
+			PluginPanel root = new PluginPanel() {};
+			root.setLayout(new BorderLayout());
+			root.add(tabs, BorderLayout.NORTH);
 			navigation = NavigationButton.builder().tooltip("Next Bank Reminder")
-				.icon(createIcon()).priority(8).panel(panel).build();
+				.icon(createIcon()).priority(8).panel(root).build();
 			toolbar.addNavigation(navigation);
 		};
 		if (SwingUtilities.isEventDispatchThread())
@@ -90,8 +146,12 @@ public class NextBankReminderPlugin extends Plugin
 	{
 		running = false;
 		dueMessage = null;
+		goalMessage = null;
 		activeProfile = null;
 		state = new ReminderState();
+		goal = new GoalState();
+		goalVisible = false;
+		goalRevision++;
 		if (overlay != null)
 		{
 			overlayManager.remove(overlay);
@@ -110,6 +170,11 @@ public class NextBankReminderPlugin extends Plugin
 			return;
 		}
 		syncProfile(false);
+		if (loginGate.consume(true, activeProfile != null))
+		{
+			goalVisible = goal.isRemindOnLogin() && goal.currentIndex() >= 0;
+			publish();
+		}
 		if (activeProfile != null && state.observeBank(isBankOpen()))
 		{
 			save();
@@ -120,6 +185,10 @@ public class NextBankReminderPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		if (running && event.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			loginGate.onLoginScreen();
+		}
 		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.LOGGING_IN)
 		{
 			resetView();
@@ -149,8 +218,15 @@ public class NextBankReminderPlugin extends Plugin
 		{
 			return;
 		}
+		boolean accountChanged = !Objects.equals(activeProfile, profile);
 		activeProfile = profile;
 		state = new ReminderState();
+		goal = new GoalState();
+		goalRevision++;
+		if (accountChanged)
+		{
+			goalVisible = false;
+		}
 		if (profile != null)
 		{
 			String saved = configManager.getConfiguration(GROUP, profile, KEY);
@@ -170,6 +246,23 @@ public class NextBankReminderPlugin extends Plugin
 				}
 			}
 			state.restore(isBankOpen());
+			String savedGoal = configManager.getConfiguration(GROUP, profile, GOAL_KEY);
+			if (savedGoal != null)
+			{
+				try
+				{
+					GoalState restored = gson.fromJson(savedGoal, GoalState.class);
+					if (restored != null)
+					{
+						goal = restored;
+					}
+				}
+				catch (JsonParseException | IllegalStateException ignored)
+				{
+					// Keep the bank reminder usable if the saved checklist is damaged.
+				}
+			}
+			goal.restore();
 		}
 		publish();
 	}
@@ -228,7 +321,56 @@ public class NextBankReminderPlugin extends Plugin
 	{
 		activeProfile = null;
 		state = new ReminderState();
+		goal = new GoalState();
+		goalVisible = false;
+		goalRevision++;
 		publish();
+	}
+
+	private void saveGoal(Object currentSession, String profile, String title, String steps, boolean remind)
+	{
+		if (!canEdit(currentSession, profile))
+		{
+			return;
+		}
+		try
+		{
+			goal.update(title, steps, remind);
+		}
+		catch (IllegalArgumentException ignored)
+		{
+			return;
+		}
+		goalRevision++;
+		goalVisible = goal.currentIndex() >= 0;
+		persistGoal();
+		publish();
+	}
+
+	private void tickGoal(Object currentSession, String profile, long revision, int index, boolean done)
+	{
+		if (canEdit(currentSession, profile) && revision == goalRevision)
+		{
+			goal.setDone(index, done);
+			if (goal.currentIndex() < 0)
+			{
+				goalVisible = false;
+			}
+			persistGoal();
+			publish();
+		}
+	}
+
+	private void persistGoal()
+	{
+		if (goal.hasGoal())
+		{
+			configManager.setConfiguration(GROUP, activeProfile, GOAL_KEY, gson.toJson(goal));
+		}
+		else
+		{
+			configManager.unsetConfiguration(GROUP, activeProfile, GOAL_KEY);
+		}
 	}
 
 	private void publish()
@@ -237,6 +379,12 @@ public class NextBankReminderPlugin extends Plugin
 		String message = state.getMessage();
 		boolean due = state.isDue();
 		dueMessage = profile != null && due ? message : null;
+		goalMessage = profile != null && goalVisible ? goal.reminder() : null;
+		GoalState snapshot = goal.copy();
+		GoalPanel goalTarget = goalPanel;
+		GoalPanel.Actions actions = goalActions;
+		long revision = goalRevision;
+		boolean visible = goalVisible;
 		NextBankReminderPanel target = panel;
 		Object currentSession = session;
 		SwingUtilities.invokeLater(() ->
@@ -244,6 +392,10 @@ public class NextBankReminderPlugin extends Plugin
 			if (running && session == currentSession && target != null)
 			{
 				target.showState(profile, message, due);
+				if (goalTarget != null)
+				{
+					goalTarget.showState(profile, snapshot, visible, revision, actions);
+				}
 			}
 		});
 	}
@@ -256,7 +408,8 @@ public class NextBankReminderPlugin extends Plugin
 
 	String getDueMessage()
 	{
-		return running && client.getGameState() == GameState.LOGGED_IN ? dueMessage : null;
+		return running && client.getGameState() == GameState.LOGGED_IN
+			? dueMessage != null ? dueMessage : goalMessage : null;
 	}
 
 	private static BufferedImage createIcon()
