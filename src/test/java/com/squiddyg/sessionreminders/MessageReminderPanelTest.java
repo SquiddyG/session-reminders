@@ -11,8 +11,35 @@ import javax.swing.SwingUtilities;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-public class BankReminderPanelTest
+public class MessageReminderPanelTest
 {
+	@Test
+	public void loginNoteUsesLoginLabelsAndSendsTheCorrectAccount() throws Exception
+	{
+		SwingUtilities.invokeAndWait(() ->
+		{
+			AtomicReference<String> queued = new AtomicReference<>();
+			AtomicReference<String> cleared = new AtomicReference<>();
+			MessageReminderPanel panel = new MessageReminderPanel((p, m) -> queued.set(p + ":" + m), cleared::set, true);
+			JTextArea editor = find(panel, JTextArea.class).get(0);
+			JButton queue = find(panel, JButton.class).stream().filter(b -> b.getText().equals("Remind me next login")).findFirst().get();
+			JButton clear = find(panel, JButton.class).stream().filter(b -> b.getText().equals("Cancel note")).findFirst().get();
+			assertFalse(queue.isEnabled());
+			panel.showState("A", "", false);
+			editor.setText("Gear at Zulrah");
+			queue.doClick();
+			assertEquals("A:Gear at Zulrah", queued.get());
+			panel.showState("A", "Gear at Zulrah", true);
+			assertEquals("Update for next login", queue.getText());
+			assertEquals("Done", clear.getText());
+			clear.doClick();
+			assertEquals("A", cleared.get());
+			panel.showState("B", "", false);
+			assertEquals("", editor.getText());
+			assertFalse(clear.isEnabled());
+		});
+	}
+
 	@Test
 	public void controlsValidateTextAndSendTheDisplayedAccount() throws Exception
 	{
@@ -20,7 +47,7 @@ public class BankReminderPanelTest
 		{
 			AtomicReference<String> queued = new AtomicReference<>();
 			AtomicReference<String> cleared = new AtomicReference<>();
-			BankReminderPanel panel = new BankReminderPanel(
+			MessageReminderPanel panel = new MessageReminderPanel(
 				(profile, message) -> queued.set(profile + ":" + message), cleared::set);
 			JTextArea editor = find(panel, JTextArea.class).get(0);
 			List<JButton> buttons = find(panel, JButton.class);
@@ -50,7 +77,7 @@ public class BankReminderPanelTest
 	{
 		SwingUtilities.invokeAndWait(() ->
 		{
-			BankReminderPanel panel = new BankReminderPanel((p, m) -> {}, p -> {});
+			MessageReminderPanel panel = new MessageReminderPanel((p, m) -> {}, p -> {});
 			panel.showState("account-A", "Original", false);
 			JTextArea editor = find(panel, JTextArea.class).get(0);
 			editor.setText("Edited draft");

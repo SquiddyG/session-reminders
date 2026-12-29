@@ -1,14 +1,26 @@
 # Session Reminders
 
-A simple RuneLite reminder plugin with a saved goal checklist, login reminders, last-session recaps and next-bank messages.
+A simple RuneLite reminder plugin with saved goal checklists, next-login notes, last-session recaps and next-bank messages.
 
 Pick up where you left off with a saved goal checklist, a reminder on login, or a message for your next bank visit.
 
 ## Status
 
-Version 0.4.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
+Version 0.5.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
 
 Renamed from Next Bank Reminder. Saved goals, ticks and bank reminders use the same account storage, so existing progress is preserved. Enable **Session Reminders** in the development client's plugin list after updating if needed.
+
+## Next-login note
+
+1. Open the envelope sidebar and select **Login**.
+2. Write one short note, such as **My gear is at Zulrah** (up to 240 characters).
+3. Click **Remind me next login**.
+4. Log out fully and log back in. Your note appears on screen.
+5. Click **Done** in the Login tab to dismiss and delete it.
+
+The note waits for your next full login; saving it does not display it immediately, and world hops do not trigger it. Pending and displayed notes survive logout and client restarts. A displayed note stays until you click Done, including on later logins if you leave it undismissed. There is one note per account, saved through the same RuneLite profile configuration as your other reminders.
+
+Use **Update for next login** to edit and requeue a note, or **Cancel note** to remove it before it appears. This note is independent of your goal checklist and its login-reminder setting. Enabling the plugin while already logged in does not trigger a queued note; a note already displayed before disabling it stays displayed after re-enabling.
 
 ## Last-session recap
 
@@ -31,7 +43,7 @@ Only progress observed while this plugin is running is counted. XP earned on mob
 
 Unticking a step removes it from that session's completed count, and re-ticking it counts only once. Steps already complete at the start of a session are not counted again. Editing or deleting a completed step does not erase the completion already recorded for the session.
 
-The recap appears on login independently of the goal's **Remind me on login** checkbox. If several overlays are pending, bank messages appear first, then the recap, then the current goal step. Dismiss each in its corresponding tab to reveal the next.
+The recap appears on login independently of the goal's **Remind me on login** checkbox. If several overlays are pending, bank messages appear first, then your next-login note, then the recap, then the current goal step. Dismiss each in its corresponding tab to reveal the next.
 
 ## Goals and login reminders
 
@@ -92,6 +104,8 @@ Automated tests cover bank-opening transitions, checklist progress and editing, 
 
 Before release, manually check:
 
+- Save a note in **Login**, world-hop and verify it stays queued. Fully log out and back in; verify it appears and **Done** clears it permanently.
+- Edit a displayed note; verify it waits for the following full login. Restart and switch accounts to check pending notes persist separately.
 - Complete a quest with no matching checklist entry, wait for the next game tick, then fully log out and back in. Verify its specific name appears under **Quest log completions (automatic)** and older completed quests are absent.
 - Tick a checklist step named after a quest you have not completed; verify it only appears in the manual checklist section.
 - Earn a known amount of XP, gain a level if practical, and tick a checklist step. Log out fully and back in; verify the recap totals and skill breakdown.
@@ -116,4 +130,4 @@ Bank openings are checked once per game tick. On enabling the plugin or restorin
 
 ## Scope
 
-One goal checklist, one bank reminder and one previous-session recap per account. Plugin Hub submission will wait until manual testing is complete and the repository owner requests it.
+One goal checklist, one next-login note, one bank reminder and one previous-session recap per account. Plugin Hub submission will wait until manual testing is complete and the repository owner requests it.

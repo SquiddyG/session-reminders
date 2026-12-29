@@ -1,6 +1,6 @@
 package com.squiddyg.sessionreminders;
 
-/** Reminder data is persisted; bank visibility is only a session observation. */
+/** Shared saved message state; bank visibility is only a session observation. */
 final class ReminderState
 {
 	static final int MAX_LENGTH = 240;
@@ -50,6 +50,16 @@ final class ReminderState
 		boolean opened = bankOpen && !bankWasOpen;
 		bankWasOpen = bankOpen;
 		if (opened && isPending() && !due)
+		{
+			due = true;
+			return true;
+		}
+		return false;
+	}
+
+	boolean observeLogin()
+	{
+		if (isPending() && !due)
 		{
 			due = true;
 			return true;

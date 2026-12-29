@@ -45,6 +45,7 @@ public class SessionRemindersPlugin extends Plugin
 	private static final String KEY = "reminder";
 	private static final String GOAL_KEY = "goal";
 	private static final String RECAP_KEY = "sessionRecap";
+	private static final String LOGIN_NOTE_KEY = "loginNote";
 	@Inject private Client client;
 	@Inject private ClientThread clientThread;
 	@Inject private ConfigManager configManager;
@@ -52,7 +53,7 @@ public class SessionRemindersPlugin extends Plugin
 	@Inject private OverlayManager overlayManager;
 	@Inject private Gson gson;
 
-	private BankReminderPanel panel;
+	private MessageReminderPanel panel;
 	private NavigationButton navigation;
 	private SessionRemindersOverlay overlay;
 	private ReminderState state = new ReminderState();
@@ -72,11 +73,16 @@ public class SessionRemindersPlugin extends Plugin
 	private boolean recapVisible;
 	private volatile String recapMessage;
 	private boolean questsDirty = true;
+	private ReminderState loginNote = new ReminderState();
+	private MessageReminderPanel loginNotePanel;
+	private volatile String loginNoteMessage;
+	private boolean noteQueuedThisSession;
 
 	@Override
 	protected void startUp() throws Exception
 	{
 		running = true;
+		noteQueuedThisSession = false;
 		questsDirty = true;
 		tracker = new SessionTracker(new SessionTracker.Storage()
 		{
@@ -103,9 +109,20 @@ public class SessionRemindersPlugin extends Plugin
 		Object currentSession = session;
 		Runnable init = () ->
 		{
-			panel = new BankReminderPanel(
+			panel = new MessageReminderPanel(
 				(profile, message) -> clientThread.invokeLater(() -> queue(currentSession, profile, message)),
 				profile -> clientThread.invokeLater(() -> clear(currentSession, profile)));
+			loginNotePanel = new MessageReminderPanel(
+				(profile, message) -> clientThread.invokeLater(() -> queueLoginNote(currentSession, profile, message)),
+				profile -> clientThread.invokeLater(() ->
+				{
+					if (canEdit(currentSession, profile))
+					{
+						loginNote.clear();
+						persistLoginNote();
+						publish();
+					}
+				}), true);
 			goalActions = new GoalPanel.Actions()
 			{
 				public void save(String profile, String title, String steps, boolean remind)
@@ -154,6 +171,7 @@ public class SessionRemindersPlugin extends Plugin
 			JTabbedPane tabs = new JTabbedPane();
 			tabs.addTab("Goals", goalPanel);
 			tabs.addTab("Bank", panel);
+			tabs.addTab("Login", loginNotePanel);
 			tabs.addTab("Recap", recapPanel);
 			PluginPanel root = new PluginPanel() {};
 			root.setLayout(new BorderLayout());
@@ -189,6 +207,8 @@ public class SessionRemindersPlugin extends Plugin
 		recapMessage = null;
 		recapVisible = false;
 		dueMessage = null;
+		loginNoteMessage = null;
+		loginNote = new ReminderState();
 		goalMessage = null;
 		activeProfile = null;
 		state = new ReminderState();
@@ -225,6 +245,7 @@ public class SessionRemindersPlugin extends Plugin
 		}
 		if (loginGate.consume(true, activeProfile != null && tracker.isTracking(activeProfile)))
 		{
+			if (!noteQueuedThisSession && loginNote.observeLogin()) { persistLoginNote(); }
 			goalVisible = goal.isRemindOnLogin() && goal.currentIndex() >= 0;
 			recapVisible = tracker.previous(activeProfile, 3) != null;
 			publish();
@@ -246,6 +267,7 @@ public class SessionRemindersPlugin extends Plugin
 		if (event.getGameState() != GameState.LOGGED_IN) { questsDirty = true; }
 		if (running && event.getGameState() == GameState.LOGIN_SCREEN)
 		{
+			noteQueuedThisSession = false;
 			tracker.finish();
 			loginGate.onLoginScreen();
 		}
@@ -288,6 +310,7 @@ public class SessionRemindersPlugin extends Plugin
 		boolean accountChanged = !Objects.equals(activeProfile, profile);
 		activeProfile = profile;
 		state = new ReminderState();
+		loginNote = new ReminderState();
 		goal = new GoalState();
 		goalRevision++;
 		if (accountChanged)
@@ -314,6 +337,20 @@ public class SessionRemindersPlugin extends Plugin
 				}
 			}
 			state.restore(isBankOpen());
+			String savedLoginNote = configManager.getConfiguration(GROUP, profile, LOGIN_NOTE_KEY);
+			if (savedLoginNote != null)
+			{
+				try
+				{
+					ReminderState restored = gson.fromJson(savedLoginNote, ReminderState.class);
+					if (restored != null) { loginNote = restored; }
+				}
+				catch (JsonParseException | IllegalStateException ignored)
+				{
+					// Ignore a damaged note without affecting goals or bank reminders.
+				}
+			}
+			loginNote.restore(false);
 			String savedGoal = configManager.getConfiguration(GROUP, profile, GOAL_KEY);
 			if (savedGoal != null)
 			{
@@ -391,11 +428,41 @@ public class SessionRemindersPlugin extends Plugin
 	{
 		activeProfile = null;
 		state = new ReminderState();
+		loginNote = new ReminderState();
 		goal = new GoalState();
 		goalVisible = false;
 		recapVisible = false;
 		goalRevision++;
 		publish();
+	}
+
+	private void queueLoginNote(Object currentSession, String profile, String message)
+	{
+		if (!canEdit(currentSession, profile)) { return; }
+		try
+		{
+			loginNote.queue(message, false);
+		}
+		catch (IllegalArgumentException ignored)
+		{
+			return;
+		}
+		// A note written just after login must still wait for the following login.
+		noteQueuedThisSession = true;
+		persistLoginNote();
+		publish();
+	}
+
+	private void persistLoginNote()
+	{
+		if (loginNote.isPending())
+		{
+			configManager.setConfiguration(GROUP, activeProfile, LOGIN_NOTE_KEY, gson.toJson(loginNote));
+		}
+		else
+		{
+			configManager.unsetConfiguration(GROUP, activeProfile, LOGIN_NOTE_KEY);
+		}
 	}
 
 	private void saveGoal(Object currentSession, String profile, String title, String steps, boolean remind)
@@ -453,6 +520,10 @@ public class SessionRemindersPlugin extends Plugin
 		String message = state.getMessage();
 		boolean due = state.isDue();
 		dueMessage = profile != null && due ? message : null;
+		String noteText = loginNote.getMessage();
+		boolean noteDue = loginNote.isDue();
+		loginNoteMessage = profile != null && noteDue ? "Next login note\n" + noteText : null;
+		MessageReminderPanel noteTarget = loginNotePanel;
 		goalMessage = profile != null && goalVisible ? goal.reminder() : null;
 		recapMessage = profile != null && recapVisible ? tracker.previous(profile, 3) : null;
 		String recapText = tracker.previous(profile, Integer.MAX_VALUE);
@@ -463,13 +534,14 @@ public class SessionRemindersPlugin extends Plugin
 		GoalPanel.Actions actions = goalActions;
 		long revision = goalRevision;
 		boolean visible = goalVisible;
-		BankReminderPanel target = panel;
+		MessageReminderPanel target = panel;
 		Object currentSession = session;
 		SwingUtilities.invokeLater(() ->
 		{
 			if (running && session == currentSession && target != null)
 			{
 				target.showState(profile, message, due);
+				if (noteTarget != null) { noteTarget.showState(profile, noteText, noteDue); }
 				if (goalTarget != null)
 				{
 					goalTarget.showState(profile, snapshot, visible, revision, actions);
@@ -503,8 +575,10 @@ public class SessionRemindersPlugin extends Plugin
 
 	String getDueMessage()
 	{
-		return running && client.getGameState() == GameState.LOGGED_IN
-			? dueMessage != null ? dueMessage : recapMessage != null ? recapMessage : goalMessage : null;
+		if (!running || client.getGameState() != GameState.LOGGED_IN) { return null; }
+		if (dueMessage != null) { return dueMessage; }
+		if (loginNoteMessage != null) { return loginNoteMessage; }
+		return recapMessage != null ? recapMessage : goalMessage;
 	}
 
 	private static BufferedImage createIcon()

@@ -7,6 +7,63 @@ import static org.junit.Assert.*;
 public class ReminderStateTest
 {
 	@Test
+	public void loginNoteWaitsForLoginAndRemainsUntilDone()
+	{
+		ReminderState note = new ReminderState();
+		LoginReminderGate gate = new LoginReminderGate(false);
+		note.queue("My gear is at Zulrah", false);
+		assertFalse(gate.consume(true, true));
+		assertFalse(note.isDue());
+		// World hops never rearm the login gate.
+		assertFalse(gate.consume(false, true));
+		assertFalse(gate.consume(true, true));
+		gate.onLoginScreen();
+		assertTrue(gate.consume(true, true));
+		assertTrue(note.observeLogin());
+		assertFalse(note.observeLogin());
+		assertTrue(note.isDue());
+		note.clear();
+		assertFalse(note.isPending());
+		assertFalse(note.observeLogin());
+	}
+
+	@Test
+	public void queuedAndDisplayedLoginNotesSurviveRestartAndEditingRequeues()
+	{
+		Gson gson = new Gson();
+		ReminderState note = new ReminderState();
+		note.queue("Original note", false);
+		ReminderState pending = gson.fromJson(gson.toJson(note), ReminderState.class);
+		pending.restore(false);
+		assertFalse(pending.isDue());
+		assertTrue(pending.observeLogin());
+		ReminderState displayed = gson.fromJson(gson.toJson(pending), ReminderState.class);
+		displayed.restore(false);
+		assertTrue(displayed.isDue());
+		displayed.queue("Updated for next time", false);
+		assertFalse(displayed.isDue());
+		assertEquals("Updated for next time", displayed.getMessage());
+		assertTrue(displayed.observeLogin());
+	}
+
+	@Test
+	public void separateLoginNotesDoNotAffectBankRemindersOrOtherAccounts()
+	{
+		ReminderState bank = new ReminderState();
+		ReminderState firstAccount = new ReminderState();
+		ReminderState secondAccount = new ReminderState();
+		bank.queue("Restock", false);
+		firstAccount.queue("First account note", false);
+		secondAccount.queue("Second account note", false);
+		firstAccount.observeLogin();
+		firstAccount.clear();
+		assertFalse(bank.isDue());
+		assertTrue(bank.isPending());
+		assertFalse(secondAccount.isDue());
+		assertEquals("Second account note", secondAccount.getMessage());
+	}
+
+	@Test
 	public void triggersOnceOnNextOpeningAndStaysDueUntilDone()
 	{
 		ReminderState state = new ReminderState();

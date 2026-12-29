@@ -18,7 +18,7 @@ import javax.swing.event.DocumentListener;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 
-final class BankReminderPanel extends PluginPanel
+final class MessageReminderPanel extends PluginPanel
 {
 	private final JTextArea editor = new JTextArea(5, 16);
 	private final JLabel status = new JLabel("Log in to set a reminder.");
@@ -28,15 +28,22 @@ final class BankReminderPanel extends PluginPanel
 	private String profile;
 	private String savedMessage = "";
 	private boolean pending;
+	private final boolean loginNote;
 
-	BankReminderPanel(BiConsumer<String, String> onQueue, Consumer<String> onClear)
+	MessageReminderPanel(BiConsumer<String, String> onQueue, Consumer<String> onClear)
 	{
+		this(onQueue, onClear, false);
+	}
+
+	MessageReminderPanel(BiConsumer<String, String> onQueue, Consumer<String> onClear, boolean loginNote)
+	{
+		this.loginNote = loginNote;
 		setLayout(new BorderLayout());
 		setBorder(BorderFactory.createEmptyBorder(12, 8, 12, 8));
 		JPanel body = new JPanel();
 		body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
 		body.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		JLabel title = new JLabel("Session Reminders");
+		JLabel title = new JLabel(loginNote ? "Next login note" : "Bank reminder");
 		title.setForeground(ColorScheme.BRAND_ORANGE);
 		body.add(title);
 		body.add(Box.createVerticalStrut(12));
@@ -44,7 +51,8 @@ final class BankReminderPanel extends PluginPanel
 		body.add(Box.createVerticalStrut(10));
 		editor.setLineWrap(true);
 		editor.setWrapStyleWord(true);
-		editor.setToolTipText("What would you like to remember at your next bank visit?");
+		editor.setToolTipText(loginNote ? "What would you like to remember when you next log in?"
+			: "What would you like to remember at your next bank visit?");
 		JScrollPane scroll = new JScrollPane(editor);
 		scroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 120));
 		body.add(scroll);
@@ -78,10 +86,10 @@ final class BankReminderPanel extends PluginPanel
 		}
 		editor.setEnabled(profile != null);
 		status.setText(profile == null ? "Log in to set a reminder."
-			: due ? "Your bank reminder is here."
-			: pending ? "Queued for your next bank visit."
-			: "What do you need at the bank?");
-		clear.setText(due ? "Done" : "Cancel reminder");
+			: due ? loginNote ? "Your login note is here." : "Your bank reminder is here."
+			: pending ? loginNote ? "Queued for your next login." : "Queued for your next bank visit."
+			: loginNote ? "Leave a note for next time." : "What do you need at the bank?");
+		clear.setText(due ? "Done" : loginNote ? "Cancel note" : "Cancel reminder");
 		updateControls();
 	}
 
@@ -92,7 +100,8 @@ final class BankReminderPanel extends PluginPanel
 		counter.setText(length + " / " + ReminderState.MAX_LENGTH);
 		counter.setForeground(length > ReminderState.MAX_LENGTH ? ColorScheme.PROGRESS_ERROR_COLOR : Color.LIGHT_GRAY);
 		queue.setEnabled(profile != null && valid);
-		queue.setText(pending ? "Update for next bank" : "Remind me next bank");
+		queue.setText(loginNote ? pending ? "Update for next login" : "Remind me next login"
+			: pending ? "Update for next bank" : "Remind me next bank");
 		clear.setEnabled(profile != null && pending);
 	}
 }
