@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.LinkedHashSet;
 
 /** Checkpoints the current session and retains one previous session per account. */
 final class SessionTracker
@@ -48,6 +49,8 @@ final class SessionTracker
 		private Set<String> initiallyDone = new HashSet<>();
 		private Set<String> completed = new HashSet<>();
 		private Map<String, String> completedNames = new LinkedHashMap<>();
+		private Set<String> completedQuests = new LinkedHashSet<>();
+		private boolean questsTracked;
 
 		boolean valid()
 		{
@@ -68,6 +71,8 @@ final class SessionTracker
 			if (completedNames == null) { completedNames = new LinkedHashMap<>(); }
 			completedNames.entrySet().removeIf(entry -> entry.getKey() == null || !completed.contains(entry.getKey())
 				|| entry.getValue() == null || entry.getValue().trim().isEmpty() || entry.getValue().length() > ReminderState.MAX_LENGTH);
+			if (completedQuests == null) { completedQuests = new LinkedHashSet<>(); }
+			completedQuests.removeIf(name -> name == null || name.trim().isEmpty() || name.length() > 240);
 			return true;
 		}
 
@@ -83,8 +88,27 @@ final class SessionTracker
 			}
 			StringBuilder text = new StringBuilder("Last session\n")
 				.append(numbers.format(xp)).append(" XP gained\n")
-				.append(levels).append(levels == 1 ? " level gained\n" : " levels gained\n")
-				.append(completed.size()).append(completed.size() == 1 ? " checklist step completed" : " checklist steps completed");
+				.append(levels).append(levels == 1 ? " level gained" : " levels gained");
+			if (questsTracked)
+			{
+				text.append("\nQuest log completions (automatic): ").append(completedQuests.size());
+				int shownQuests = 0;
+				for (String name : completedQuests)
+				{
+					if (shownQuests++ == skillLimit)
+					{
+						text.append("\nMore quests in the Recap tab.");
+						break;
+					}
+					text.append("\n✓ ").append(name);
+				}
+			}
+			else
+			{
+				text.append("\nAutomatic quest tracking was unavailable for this recap.");
+			}
+			text.append('\n').append(completed.size())
+				.append(completed.size() == 1 ? " checklist step completed (manual)" : " checklist steps completed (manual)");
 			int namedSteps = 0;
 			for (String name : completedNames.values())
 			{
@@ -141,6 +165,7 @@ final class SessionTracker
 	private String profile;
 	private History history = new History();
 	private boolean stopped;
+	private final Map<String, Boolean> questBaseline = new LinkedHashMap<>();
 
 	SessionTracker(Storage storage)
 	{
@@ -168,6 +193,7 @@ final class SessionTracker
 		}
 		if (history.current == null)
 		{
+			questBaseline.clear();
 			history.current = new Recap();
 			history.current.initiallyDone.addAll(done);
 			starting = true;
@@ -191,6 +217,29 @@ final class SessionTracker
 		}
 		if (changed) { storage.save(profile, history); }
 		return starting;
+	}
+
+	/** Record only observed unfinished-to-finished transitions, never login history. */
+	synchronized void sampleQuests(String account, Map<String, Boolean> states)
+	{
+		if (!isTracking(account) || states == null || states.isEmpty()) { return; }
+		boolean changed = !history.current.questsTracked;
+		history.current.questsTracked = true;
+		for (Map.Entry<String, Boolean> entry : states.entrySet())
+		{
+			if (entry.getKey() == null || entry.getValue() == null) { continue; }
+			Boolean before = questBaseline.get(entry.getKey());
+			if (before == null || entry.getValue())
+			{
+				// Finished quests stay finished even if a reconnect briefly resets vars.
+				questBaseline.put(entry.getKey(), entry.getValue());
+			}
+			if (Boolean.FALSE.equals(before) && entry.getValue())
+			{
+				changed |= history.current.completedQuests.add(entry.getKey());
+			}
+		}
+		if (changed) { storage.save(profile, history); }
 	}
 
 	synchronized void tickStep(String account, String stepId, String stepName, boolean done)
@@ -220,6 +269,7 @@ final class SessionTracker
 		{
 			history.previous = history.current;
 			history.current = null;
+			questBaseline.clear();
 			storage.save(profile, history);
 		}
 	}

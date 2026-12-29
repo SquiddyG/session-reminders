@@ -17,6 +17,7 @@ import net.runelite.api.GameState;
 import net.runelite.api.Skill;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
@@ -70,11 +71,13 @@ public class SessionRemindersPlugin extends Plugin
 	private RecapPanel recapPanel;
 	private boolean recapVisible;
 	private volatile String recapMessage;
+	private boolean questsDirty = true;
 
 	@Override
 	protected void startUp() throws Exception
 	{
 		running = true;
+		questsDirty = true;
 		tracker = new SessionTracker(new SessionTracker.Storage()
 		{
 			public SessionTracker.History load(String profile)
@@ -211,6 +214,15 @@ public class SessionRemindersPlugin extends Plugin
 		}
 		syncProfile(false);
 		boolean recapStarted = sampleRecap();
+		if ((recapStarted || questsDirty) && tracker.isTracking(activeProfile))
+		{
+			Map<String, Boolean> quests = QuestSnapshot.read(client);
+			if (quests != null)
+			{
+				tracker.sampleQuests(activeProfile, quests);
+				questsDirty = false;
+			}
+		}
 		if (loginGate.consume(true, activeProfile != null && tracker.isTracking(activeProfile)))
 		{
 			goalVisible = goal.isRemindOnLogin() && goal.currentIndex() >= 0;
@@ -231,6 +243,7 @@ public class SessionRemindersPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
+		if (event.getGameState() != GameState.LOGGED_IN) { questsDirty = true; }
 		if (running && event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			tracker.finish();
@@ -240,6 +253,13 @@ public class SessionRemindersPlugin extends Plugin
 		{
 			resetView();
 		}
+	}
+
+	@Subscribe
+	public void onVarbitChanged(VarbitChanged event)
+	{
+		// Coalesce all quest-related variable changes into one scan per game tick.
+		questsDirty = true;
 	}
 
 	@Subscribe

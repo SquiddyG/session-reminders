@@ -6,7 +6,7 @@ Pick up where you left off with a saved goal checklist, a reminder on login, or 
 
 ## Status
 
-Version 0.3.1 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
+Version 0.4.0 is ready for manual in-game testing. It has **not been submitted to the RuneLite Plugin Hub**.
 
 Renamed from Next Bank Reminder. Saved goals, ticks and bank reminders use the same account storage, so existing progress is preserved. Enable **Session Reminders** in the development client's plugin list after updating if needed.
 
@@ -16,9 +16,14 @@ On your next login, a short recap shows your previous recorded session's:
 
 - Total XP gained, with a breakdown by skill.
 - Real skill levels gained, with starting and ending levels. Temporary boosts and virtual levels are excluded.
-- Number and names of checklist steps you completed during that session and left ticked. For example, ticking **Complete Desert Treasure** lists that step by name. Quest completion is still recorded manually through your checklist, not detected from the game's quest log.
+- Specific quest log entries that changed from unfinished to finished while you played, detected automatically through RuneLite's quest states. No checklist entry is required.
+- Number and names of checklist steps you completed during that session and left ticked, labelled **manual** so they are separate from verified quest completions.
 
-Open **Recap** in the envelope sidebar for the full breakdown. **Dismiss recap** hides the overlay for the current session; **Show recap** brings it back. The overlay shows details for up to three skills and three completed steps, shortening long step names; the tab shows the full list. The first recorded session has no earlier recap to display. Recaps recorded before v0.3.1 retain their totals, but step names that were never recorded cannot be recovered.
+Open **Recap** in the envelope sidebar for the full breakdown. **Dismiss recap** hides the overlay for the current session; **Show recap** brings it back. The overlay shows details for up to three skills, three quests and three completed steps, shortening long step names; the tab shows the full lists. The first recorded session has no earlier recap to display. Recaps recorded before v0.3.1 retain their totals, but step names that were never recorded cannot be recovered. Recaps recorded before v0.4.0 explicitly say automatic quest tracking was unavailable.
+
+Quest tracking starts with a baseline after login or enabling the plugin. Quests already finished at that point are excluded. The plugin observes changes during play; it does not infer quest completion from checklist text, quest-point totals or chat messages. RuneLite's quest entries include miniquests and named subquests, which are reported under their own names. Coverage follows the quests exposed by the RuneLite API version used by this build. Quest checks run on the client thread after a game tick, with variable changes combined into at most one scan per tick.
+
+Automatic quest tracking does not tick off your manual checklist. For example, completing **Cook's Assistant** in game records that quest even without a checklist; ticking a note called **Complete Cook's Assistant** only records a manual step. Quests completed while the plugin is disabled or on another client are not added retrospectively.
 
 A full logout, client close or plugin disable ends the recorded session. World hops and reconnects that do not return to the login screen continue the same session. If you enable the plugin midway through a session, tracking starts at that point.
 
@@ -83,10 +88,12 @@ The development launcher loads this plugin into a normal RuneLite development cl
 
 ## Testing
 
-Automated tests cover bank-opening transitions, checklist progress and editing, saved state and migration, invalid data, login reminder gating, sidebar controls, overlay text wrapping and recap totals/session boundaries.
+Automated tests cover bank-opening transitions, checklist progress and editing, saved state and migration, invalid data, login reminder gating, sidebar controls, overlay text wrapping, recap totals/session boundaries, RuneLite quest-state reads and automatic quest transitions.
 
 Before release, manually check:
 
+- Complete a quest with no matching checklist entry, wait for the next game tick, then fully log out and back in. Verify its specific name appears under **Quest log completions (automatic)** and older completed quests are absent.
+- Tick a checklist step named after a quest you have not completed; verify it only appears in the manual checklist section.
 - Earn a known amount of XP, gain a level if practical, and tick a checklist step. Log out fully and back in; verify the recap totals and skill breakdown.
 - Dismiss the recap, world-hop and verify it stays dismissed; reopen it with **Show recap**.
 - Untick and re-tick a new step, then relog; verify it counts once. A step already completed before the session should not count again.

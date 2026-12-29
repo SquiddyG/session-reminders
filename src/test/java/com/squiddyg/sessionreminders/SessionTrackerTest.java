@@ -11,7 +11,7 @@ import static org.junit.Assert.*;
 public class SessionTrackerTest
 {
 	@Test
-	public void completedQuestStepNamesSurviveRestartAndUndoRemovesThem()
+	public void completedChecklistStepNamesSurviveRestartAndUndoRemovesThem()
 	{
 		Storage storage = new Storage();
 		SessionTracker tracker = new SessionTracker(storage);
@@ -26,6 +26,74 @@ public class SessionTrackerTest
 		assertTrue(recap.contains("✓ Complete Desert Treasure"));
 		assertFalse(recap.contains("Recipe for Disaster"));
 		assertTrue(recap.contains("1 checklist step completed"));
+	}
+
+	@Test
+	public void detectsActualQuestCompletionsWithoutAnyChecklist()
+	{
+		SessionTracker tracker = new SessionTracker(new Storage());
+		tracker.sample("A", stats(0, 1), Set.of());
+		tracker.sampleQuests("A", Map.of("Cook's Assistant", false, "Dragon Slayer I", true));
+		tracker.sampleQuests("A", Map.of("Cook's Assistant", true, "Dragon Slayer I", true));
+		tracker.sampleQuests("A", Map.of("Cook's Assistant", true, "Dragon Slayer I", true));
+		tracker.finish();
+		String recap = tracker.previous("A", 3);
+		assertTrue(recap.contains("Quest log completions (automatic): 1\n✓ Cook's Assistant"));
+		assertFalse(recap.contains("✓ Dragon Slayer I"));
+		assertTrue(recap.contains("0 checklist steps completed (manual)"));
+	}
+
+	@Test
+	public void preExistingQuestsAndNewlyObservedFinishedQuestsAreNotCounted()
+	{
+		SessionTracker tracker = new SessionTracker(new Storage());
+		tracker.sample("A", stats(0, 1), Set.of());
+		tracker.sampleQuests("A", Map.of("Old quest", true));
+		tracker.sampleQuests("A", Map.of("Old quest", false));
+		tracker.sampleQuests("A", Map.of("Old quest", true, "New API entry", true));
+		tracker.finish();
+		assertTrue(tracker.previous("A", 3).contains("Quest log completions (automatic): 0"));
+	}
+
+	@Test
+	public void questNamesPersistAndOfflineCompletionsAreExcludedAfterRestart()
+	{
+		Storage storage = new Storage();
+		SessionTracker first = new SessionTracker(storage);
+		first.sample("A", stats(0, 1), Set.of());
+		first.sampleQuests("A", Map.of("Cook's Assistant", false, "Dragon Slayer I", false));
+		first.sampleQuests("A", Map.of("Cook's Assistant", true, "Dragon Slayer I", false));
+		SessionTracker restarted = new SessionTracker(storage);
+		restarted.sample("A", stats(0, 1), Set.of());
+		restarted.sampleQuests("A", Map.of("Cook's Assistant", true, "Dragon Slayer I", true));
+		assertTrue(restarted.previous("A", 3).contains("✓ Cook's Assistant"));
+		restarted.finish();
+		assertTrue(restarted.previous("A", 3).contains("Quest log completions (automatic): 0"));
+	}
+
+	@Test
+	public void manualQuestNotesAreSeparateAndAccountChecksApplyToQuestScans()
+	{
+		SessionTracker tracker = new SessionTracker(new Storage());
+		tracker.sample("A", stats(0, 1), Set.of());
+		tracker.sampleQuests("A", Map.of("Cook's Assistant", false));
+		tracker.tickStep("A", "note", "Complete Cook's Assistant", true);
+		tracker.sampleQuests("B", Map.of("Cook's Assistant", true));
+		tracker.finish();
+		String recap = tracker.previous("A", 3);
+		assertTrue(recap.contains("Quest log completions (automatic): 0"));
+		assertTrue(recap.contains("1 checklist step completed (manual)\n✓ Complete Cook's Assistant"));
+	}
+
+	@Test
+	public void failedQuestReadsDoNotInventTransitionsAndOldRecapsAreExplicit()
+	{
+		SessionTracker tracker = new SessionTracker(new Storage());
+		tracker.sample("A", stats(0, 1), Set.of());
+		tracker.sampleQuests("A", null);
+		tracker.sampleQuests("A", Map.of());
+		tracker.finish();
+		assertTrue(tracker.previous("A", 3).contains("Automatic quest tracking was unavailable"));
 	}
 
 	@Test
